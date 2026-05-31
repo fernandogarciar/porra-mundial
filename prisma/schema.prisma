@@ -1,0 +1,180 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id    String @id @default(cuid())
+  email String @unique
+
+  bets Bet[]
+
+  createdAt DateTime @default(now())
+}
+
+model Bet {
+  id String @id @default(cuid())
+
+  userId String
+  user   User @relation(fields: [userId], references: [id])
+
+  status BetStatus @default(PENDING)
+
+  locked Boolean @default(false)
+
+  totalPoints Int @default(0)
+
+  deletedAt DateTime?
+
+  matchPredictions    MatchPrediction[]
+  knockoutPredictions KnockoutPrediction[]
+
+  tournamentPrediction TournamentPrediction?
+  pichichiPrediction   PichichiPrediction?
+
+  createdAt DateTime @default(now())
+}
+
+model Team {
+  id String @id @default(cuid())
+
+  name String
+  code String
+
+  groupId String?
+  group   Group?  @relation(fields: [groupId], references: [id])
+
+  homeMatches Match[] @relation("HomeTeam")
+  awayMatches Match[] @relation("AwayTeam")
+
+  knockoutPredictions KnockoutPrediction[]
+
+  semifinalistOf TournamentPrediction[] @relation("Semifinalists")
+  finalistOf     TournamentPrediction[] @relation("Finalists")
+  championOf     TournamentPrediction[] @relation("Champion")
+}
+
+model Match {
+  id String @id @default(cuid())
+
+  stage MatchStage
+  matchNumber Int
+
+  homeTeamId String?
+  awayTeamId String?
+
+  homeTeam Team? @relation("HomeTeam", fields: [homeTeamId], references: [id])
+  awayTeam Team? @relation("AwayTeam", fields: [awayTeamId], references: [id])
+
+  matchDate DateTime?
+
+  homeScore Int?
+  awayScore Int?
+
+  // 🔥 NUEVO SISTEMA BRACKET
+  nextMatchId String?
+  nextSlot    Int?
+
+  matchPredictions MatchPrediction[]
+  createdAt DateTime @default(now())
+}
+
+model MatchPrediction {
+  id String @id @default(cuid())
+
+  betId   String
+  matchId String
+
+  bet   Bet   @relation(fields: [betId], references: [id])
+  match Match @relation(fields: [matchId], references: [id])
+
+  prediction PredictionType
+
+  points Int @default(0)
+
+  @@unique([betId, matchId])
+}
+
+model KnockoutPrediction {
+  id String @id @default(cuid())
+
+  betId String
+  bet   Bet    @relation(fields: [betId], references: [id])
+
+  stage KnockoutStage
+
+  teamId String
+  team   Team   @relation(fields: [teamId], references: [id])
+
+  points Int @default(0)
+
+  @@unique([betId, stage, teamId])
+}
+
+model TournamentPrediction {
+  id String @id @default(cuid())
+
+  betId String @unique
+  bet   Bet    @relation(fields: [betId], references: [id])
+
+  semifinalists Team[] @relation("Semifinalists")
+  finalists     Team[] @relation("Finalists")
+
+  championId String?
+  champion   Team?   @relation("Champion", fields: [championId], references: [id])
+
+  points Int @default(0)
+}
+
+model PichichiPrediction {
+  id String @id @default(cuid())
+
+  betId String @unique
+  bet   Bet    @relation(fields: [betId], references: [id])
+
+  playerName String
+
+  points Int @default(0)
+}
+
+enum PredictionType {
+  HOME
+  DRAW
+  AWAY
+}
+
+enum BetStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
+enum MatchStage {
+  GROUP
+  ROUND_OF_32
+  ROUND_OF_16
+  QUARTER_FINAL
+  SEMI_FINAL
+  FINAL
+}
+
+enum KnockoutStage {
+  ROUND_OF_32
+  ROUND_OF_16
+  QUARTER_FINAL
+}
+
+model Group {
+  id   String @id @default(cuid())
+  name String
+
+  teams Team[]
+}
