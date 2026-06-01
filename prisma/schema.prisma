@@ -93,11 +93,10 @@ model MatchPrediction {
   betId   String
   matchId String
 
-  bet   Bet   @relation(fields: [betId], references: [id])
-  match Match @relation(fields: [matchId], references: [id])
+  bet   Bet   @relation(fields: [betId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
 
   prediction PredictionType
-
   points Int @default(0)
 
   @@unique([betId, matchId])
@@ -107,7 +106,7 @@ model KnockoutPrediction {
   id String @id @default(cuid())
 
   betId String
-  bet   Bet    @relation(fields: [betId], references: [id])
+  bet   Bet @relation(fields: [betId], references: [id], onDelete: Cascade)
 
   stage KnockoutStage
 
@@ -123,7 +122,7 @@ model TournamentPrediction {
   id String @id @default(cuid())
 
   betId String @unique
-  bet   Bet    @relation(fields: [betId], references: [id])
+  bet   Bet @relation(fields: [betId], references: [id], onDelete: Cascade)
 
   semifinalists Team[] @relation("Semifinalists")
   finalists     Team[] @relation("Finalists")
@@ -138,7 +137,7 @@ model PichichiPrediction {
   id String @id @default(cuid())
 
   betId String @unique
-  bet   Bet    @relation(fields: [betId], references: [id])
+  bet   Bet @relation(fields: [betId], references: [id], onDelete: Cascade)
 
   playerName String
 
