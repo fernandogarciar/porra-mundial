@@ -13,16 +13,29 @@ export async function calculateGroupStandings(groupId: string) {
     where: { groupId },
   });
 
+  const teamIds = teams.map((t) => t.id);
+
   const matches = await prisma.match.findMany({
     where: {
       stage: "GROUP",
-      homeTeamId: { in: teams.map(t => t.id) },
+      OR: [
+        {
+          homeTeamId: {
+            in: teamIds,
+          },
+        },
+        {
+          awayTeamId: {
+            in: teamIds,
+          },
+        },
+      ],
     },
   });
 
   const table: Record<string, Standing> = {};
 
-  // init table
+  // init
   for (const team of teams) {
     table[team.id] = {
       teamId: team.id,
@@ -33,8 +46,14 @@ export async function calculateGroupStandings(groupId: string) {
     };
   }
 
+  // process matches
   for (const match of matches) {
-    if (match.homeScore == null || match.awayScore == null) continue;
+    if (
+      match.homeScore == null ||
+      match.awayScore == null
+    ) {
+      continue;
+    }
 
     const home = table[match.homeTeamId!];
     const away = table[match.awayTeamId!];
@@ -45,6 +64,7 @@ export async function calculateGroupStandings(groupId: string) {
     away.goalsFor += match.awayScore;
     away.goalsAgainst += match.homeScore;
 
+    // points
     if (match.homeScore > match.awayScore) {
       home.points += 3;
     } else if (match.homeScore < match.awayScore) {
@@ -55,17 +75,25 @@ export async function calculateGroupStandings(groupId: string) {
     }
   }
 
-  // calcular diferencia
-  Object.values(table).forEach(t => {
+  // diff
+  Object.values(table).forEach((t) => {
     t.diff = t.goalsFor - t.goalsAgainst;
   });
 
-  // ordenar
-  const sorted = Object.values(table).sort((a, b) => {
-    if (b.points !== a.points) return b.points - a.points;
-    if (b.diff !== a.diff) return b.diff - a.diff;
-    return b.goalsFor - a.goalsFor;
-  });
+  // sort
+  const sorted = Object.values(table).sort(
+    (a, b) => {
+      if (b.points !== a.points) {
+        return b.points - a.points;
+      }
+
+      if (b.diff !== a.diff) {
+        return b.diff - a.diff;
+      }
+
+      return b.goalsFor - a.goalsFor;
+    }
+  );
 
   return sorted;
 }

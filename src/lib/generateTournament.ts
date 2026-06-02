@@ -1,94 +1,158 @@
-import { prisma } from "@/lib/prisma";
 import { MatchStage } from "@prisma/client";
+import { prisma } from "./prisma";
 
-export async function generateFullTournament() {
-  const groups = ["group-a", "group-b"];
+export async function generateTournament() {
+  console.log("🏗 Generating knockout bracket");
 
-  const allMatches = [];
-
-  // 1. OCTAVOS (8 partidos)
-  const roundOf16 = [
-    { stage: MatchStage.ROUND_OF_16, matchNumber: 1 },
-    { stage: MatchStage.ROUND_OF_16, matchNumber: 2 },
-    { stage: MatchStage.ROUND_OF_16, matchNumber: 3 },
-    { stage: MatchStage.ROUND_OF_16, matchNumber: 4 },
-    { stage: MatchStage.ROUND_OF_16, matchNumber: 5 },
-    { stage: MatchStage.ROUND_OF_16, matchNumber: 6 },
-    { stage: MatchStage.ROUND_OF_16, matchNumber: 7 },
-    { stage: MatchStage.ROUND_OF_16, matchNumber: 8 },
-  ];
-
-  // 2. CUARTOS (4 partidos)
-  const quarters = [
-    { stage: MatchStage.QUARTER_FINAL, matchNumber: 1 },
-    { stage: MatchStage.QUARTER_FINAL, matchNumber: 2 },
-    { stage: MatchStage.QUARTER_FINAL, matchNumber: 3 },
-    { stage: MatchStage.QUARTER_FINAL, matchNumber: 4 },
-  ];
-
-  // 3. SEMIS (2 partidos)
-  const semis = [
-    { stage: MatchStage.SEMI_FINAL, matchNumber: 1 },
-    { stage: MatchStage.SEMI_FINAL, matchNumber: 2 },
-  ];
-
-  // 4. FINAL
-  const final = [
-    { stage: MatchStage.FINAL, matchNumber: 1 },
-  ];
-
-  const structure = [
-    ...roundOf16,
-    ...quarters,
-    ...semis,
-    ...final,
-  ];
-
-  // limpiar todo
-  await prisma.match.deleteMany({});
-
-  // crear todos los partidos vacíos
-  const created = await prisma.match.createMany({
-    data: structure.map((m) => ({
-      stage: m.stage,
-      matchNumber: m.matchNumber,
-      matchDate: new Date(),
-    })),
-  });
-
-  // 🔥 ahora conectamos el árbol
-  const matches = await prisma.match.findMany();
-
-  const get = (stage: MatchStage, number: number) =>
-    matches.find((m) => m.stage === stage && m.matchNumber === number)!;
-
-  // OCTAVOS → CUARTOS
-  link(get("ROUND_OF_16", 1), get("QUARTER_FINAL", 1), 0);
-  link(get("ROUND_OF_16", 2), get("QUARTER_FINAL", 1), 1);
-  link(get("ROUND_OF_16", 3), get("QUARTER_FINAL", 2), 0);
-  link(get("ROUND_OF_16", 4), get("QUARTER_FINAL", 2), 1);
-  link(get("ROUND_OF_16", 5), get("QUARTER_FINAL", 3), 0);
-  link(get("ROUND_OF_16", 6), get("QUARTER_FINAL", 3), 1);
-  link(get("ROUND_OF_16", 7), get("QUARTER_FINAL", 4), 0);
-  link(get("ROUND_OF_16", 8), get("QUARTER_FINAL", 4), 1);
-
-  // CUARTOS → SEMIS
-  link(get("QUARTER_FINAL", 1), get("SEMI_FINAL", 1), 0);
-  link(get("QUARTER_FINAL", 2), get("SEMI_FINAL", 1), 1);
-  link(get("QUARTER_FINAL", 3), get("SEMI_FINAL", 2), 0);
-  link(get("QUARTER_FINAL", 4), get("SEMI_FINAL", 2), 1);
-
-  // SEMIS → FINAL
-  link(get("SEMI_FINAL", 1), get("FINAL", 1), 0);
-  link(get("SEMI_FINAL", 2), get("FINAL", 1), 1);
-}
-
-async function link(from: any, to: any, slot: number) {
-  await prisma.match.update({
-    where: { id: from.id },
-    data: {
-      nextMatchId: to.id,
-      nextSlot: slot,
+  // limpiar knockout anterior
+  await prisma.match.deleteMany({
+    where: {
+      stage: {
+        in: [
+          MatchStage.ROUND_OF_32,
+          MatchStage.ROUND_OF_16,
+          MatchStage.QUARTER_FINAL,
+          MatchStage.SEMI_FINAL,
+          MatchStage.FINAL,
+        ],
+      },
     },
   });
+
+  // =========================
+  // ROUND OF 32
+  // =========================
+
+  const round32 = [];
+
+  for (let i = 1; i <= 16; i++) {
+    const match = await prisma.match.create({
+      data: {
+        stage: MatchStage.ROUND_OF_32,
+        matchNumber: i,
+      },
+    });
+
+    round32.push(match);
+  }
+
+  // =========================
+  // ROUND OF 16
+  // =========================
+
+  const round16 = [];
+
+  for (let i = 1; i <= 8; i++) {
+    const match = await prisma.match.create({
+      data: {
+        stage: MatchStage.ROUND_OF_16,
+        matchNumber: i,
+      },
+    });
+
+    round16.push(match);
+  }
+
+  // =========================
+  // QUARTERS
+  // =========================
+
+  const quarters = [];
+
+  for (let i = 1; i <= 4; i++) {
+    const match = await prisma.match.create({
+      data: {
+        stage: MatchStage.QUARTER_FINAL,
+        matchNumber: i,
+      },
+    });
+
+    quarters.push(match);
+  }
+
+  // =========================
+  // SEMIS
+  // =========================
+
+  const semis = [];
+
+  for (let i = 1; i <= 2; i++) {
+    const match = await prisma.match.create({
+      data: {
+        stage: MatchStage.SEMI_FINAL,
+        matchNumber: i,
+      },
+    });
+
+    semis.push(match);
+  }
+
+  // =========================
+  // FINAL
+  // =========================
+
+  const final = await prisma.match.create({
+    data: {
+      stage: MatchStage.FINAL,
+      matchNumber: 1,
+    },
+  });
+
+  // =========================
+  // LINK ROUND32 → ROUND16
+  // =========================
+
+  for (let i = 0; i < 16; i++) {
+    await prisma.match.update({
+      where: { id: round32[i].id },
+      data: {
+        nextMatchId: round16[Math.floor(i / 2)].id,
+        nextSlot: i % 2 === 0 ? 1 : 2,
+      },
+    });
+  }
+
+  // =========================
+  // LINK ROUND16 → QUARTERS
+  // =========================
+
+  for (let i = 0; i < 8; i++) {
+    await prisma.match.update({
+      where: { id: round16[i].id },
+      data: {
+        nextMatchId: quarters[Math.floor(i / 2)].id,
+        nextSlot: i % 2 === 0 ? 1 : 2,
+      },
+    });
+  }
+
+  // =========================
+  // LINK QUARTERS → SEMIS
+  // =========================
+
+  for (let i = 0; i < 4; i++) {
+    await prisma.match.update({
+      where: { id: quarters[i].id },
+      data: {
+        nextMatchId: semis[Math.floor(i / 2)].id,
+        nextSlot: i % 2 === 0 ? 1 : 2,
+      },
+    });
+  }
+
+  // =========================
+  // LINK SEMIS → FINAL
+  // =========================
+
+  for (let i = 0; i < 2; i++) {
+    await prisma.match.update({
+      where: { id: semis[i].id },
+      data: {
+        nextMatchId: final.id,
+        nextSlot: i % 2 === 0 ? 1 : 2,
+      },
+    });
+  }
+
+  console.log("✅ Knockout generated");
 }

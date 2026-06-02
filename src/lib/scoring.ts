@@ -1,4 +1,5 @@
 import { PrismaClient, PredictionType } from "@prisma/client";
+import { propagateKnockout } from "./knockout";
 
 const prisma = new PrismaClient();
 
@@ -12,7 +13,6 @@ export async function updateMatchAndScore(
   homeScore: number,
   awayScore: number
 ) {
-  // 1. actualizar match
   const match = await prisma.match.update({
     where: { id: matchId },
     data: { homeScore, awayScore },
@@ -20,15 +20,11 @@ export async function updateMatchAndScore(
 
   const result = getResult(homeScore, awayScore);
 
-  // 2. traer predictions
   const predictions = await prisma.matchPrediction.findMany({
     where: { matchId },
-    include: {
-      bet: true, // 👈 IMPORTANTE
-    },
+    include: { bet: true },
   });
 
-  // 3. actualizar puntos SOLO si bet está PAID
   for (const p of predictions) {
     if (p.bet?.status !== "PAID") continue;
 
@@ -40,7 +36,6 @@ export async function updateMatchAndScore(
     });
   }
 
-  // 4. recalcular bets afectados
   const betIds = [
     ...new Set(
       predictions
@@ -62,6 +57,9 @@ export async function updateMatchAndScore(
       },
     });
   }
+
+  // 🔥 BRACKET ENGINE
+  await propagateKnockout(matchId);
 
   return match;
 }

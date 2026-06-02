@@ -1,70 +1,45 @@
 import { prisma } from "@/lib/prisma";
-import { calculateGroupStandings } from "@/lib/standings";
-import { MatchStage } from "@prisma/client";
 
-export async function generateRoundOf16() {
-  const groupA = await calculateGroupStandings("group-a");
-  const groupB = await calculateGroupStandings("group-b");
+function getWinner(match: any) {
+  if (!match.homeScore || !match.awayScore) return null;
 
-  const firstA = groupA[0];
-  const secondA = groupA[1];
+  if (match.homeScore > match.awayScore) {
+    return match.homeTeamId;
+  }
 
-  const firstB = groupB[0];
-  const secondB = groupB[1];
+  if (match.awayScore > match.homeScore) {
+    return match.awayTeamId;
+  }
 
-  // limpiar octavos
-  await prisma.match.deleteMany({
-    where: { stage: MatchStage.ROUND_OF_16 },
+  return null; // empate (luego puedes meter penalties)
+}
+
+export async function propagateKnockout(matchId: string) {
+  const match = await prisma.match.findUnique({
+    where: { id: matchId },
   });
 
-  // crear octavos con "links" a cuartos
-  const matches = await prisma.match.createMany({
-    data: [
-      // R16-1 → QF-1 (slot 0)
-      {
-        stage: MatchStage.ROUND_OF_16,
-        matchNumber: 1,
-        homeTeamId: firstA.teamId,
-        awayTeamId: secondB.teamId,
-        matchDate: new Date(),
-        parentMatchId: "QF-1",
-        parentSlot: 0,
-      },
+  if (!match) return;
 
-      // R16-2 → QF-1 (slot 1)
-      {
-        stage: MatchStage.ROUND_OF_16,
-        matchNumber: 2,
-        homeTeamId: firstB.teamId,
-        awayTeamId: secondA.teamId,
-        matchDate: new Date(),
-        parentMatchId: "QF-1",
-        parentSlot: 1,
-      },
+  const winner = getWinner(match);
+  if (!winner) return;
 
-      // R16-3 → QF-2
-      {
-        stage: MatchStage.ROUND_OF_16,
-        matchNumber: 3,
-        homeTeamId: groupA[2].teamId,
-        awayTeamId: groupB[2].teamId,
-        matchDate: new Date(),
-        parentMatchId: "QF-2",
-        parentSlot: 0,
-      },
+  if (!match.nextMatchId) return;
 
-      // R16-4 → QF-2
-      {
-        stage: MatchStage.ROUND_OF_16,
-        matchNumber: 4,
-        homeTeamId: groupA[3].teamId,
-        awayTeamId: groupB[3].teamId,
-        matchDate: new Date(),
-        parentMatchId: "QF-2",
-        parentSlot: 1,
-      },
-    ],
+  const nextMatch = await prisma.match.findUnique({
+    where: { id: match.nextMatchId },
   });
 
-  return matches;
+  if (!nextMatch) return;
+
+  // slot 0 = home, slot 1 = away
+  const updateData =
+    match.nextSlot === 0
+      ? { homeTeamId: winner }
+      : { awayTeamId: winner };
+
+  await prisma.match.update({
+    where: { id: nextMatch.id },
+    data: updateData,
+  });
 }
